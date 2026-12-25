@@ -21,7 +21,7 @@ progress{width:100%;accent-color:var(--g)}li{padding:4px 0}img{max-width:100%}#q
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 <script>
 // 1) PUT YOUR SUPABASE VALUES HERE
-const URL_='https://yovnqqugglnkbxtirruk.supabase.co', KEY='sb_publishable_P6bGPJ8115uuBleQJB7LiQ_kkfFssUb';
+const URL_='https://psjynfwngtftonbdavrm.supabase.co', KEY='sb_publishable_P6bGPJ8115uuBleQJB7LiQ_kkfFssUb';
 const db=supabase.createClient(URL_,KEY), $=id=>document.getElementById(id), app=$('app');
 const AR={'Join game':'انضم للعبة','Game PIN':'رمز اللعبة','Your name':'اسمك','Team (optional)':'الفريق (اختياري)','Trainer login':'دخول المدرب','Email':'البريد','Password':'كلمة المرور','Start':'ابدأ','Next':'التالي','Reveal':'إظهار الإجابة','Pause':'إيقاف مؤقت','Resume':'استئناف','End':'إنهاء','Players':'المشاركون','Answers':'الإجابات','Leaderboard':'المتصدرين','Teams':'الفرق','Waiting for the host':'في انتظار المدرب','Answer sent':'تم إرسال إجابتك','Correct!':'إجابة صحيحة!','Not this time':'ليست هذه المرة','Send':'إرسال','Game over':'انتهت اللعبة','Edit':'تعديل','Copy':'نسخ','New game':'لعبة جديدة','Reports':'التقارير','Add question':'إضافة سؤال','Import CSV':'استيراد CSV','Back':'رجوع','Delete':'حذف','Save':'حفظ','Export CSV':'تصدير CSV','Sound on':'تشغيل الصوت'};
 let lang=localStorage.lang||'en', view=()=>home(), timer, chan;
