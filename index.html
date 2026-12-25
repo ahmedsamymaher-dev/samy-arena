@@ -1,0 +1,119 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SAMY LEARNING ARENA</title>
+<style>
+:root{--n:#0b1f44;--g:#c9a227;--l:#eef0f4}*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,"Segoe UI",Tahoma,sans-serif;background:var(--l);color:var(--n)}
+header{background:var(--n);color:#fff;padding:12px 16px;display:flex;gap:8px;align-items:center;border-bottom:4px solid var(--g)}
+header b{flex:1}main{max-width:960px;margin:auto;padding:16px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.card{background:#fff;border-radius:14px;padding:16px;margin-bottom:12px}
+.cover{font-size:48px;text-align:center;background:var(--n);border-radius:10px;border-bottom:5px solid var(--g)}
+button,input,select,textarea{font:inherit;padding:10px 14px;border-radius:8px;border:1px solid #bbc;margin:3px;max-width:100%}
+button{background:var(--n);color:#fff;border:0;cursor:pointer}button.gold{background:var(--g);color:var(--n);font-weight:700}
+.wide{display:block;width:100%}.ans{min-height:80px;font-size:1.15rem}
+.good{outline:5px solid #198754;background:#198754}.dim{opacity:.45}
+.pin{font-size:3rem;font-weight:800;letter-spacing:6px}.q{font-size:1.6rem;animation:pop .3s}
+@keyframes pop{from{transform:scale(.95);opacity:0}}
+progress{width:100%;accent-color:var(--g)}li{padding:4px 0}img{max-width:100%}#qr img{margin:auto}
+</style></head><body>
+<header><b>SAMY LEARNING ARENA<br><small>Learn. Play. Compete.</small></b><button id="lang">العربية</button></header><main id="app"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script>
+// 1) PUT YOUR SUPABASE VALUES HERE
+const URL_='https://yovnqqugglnkbxtirruk.supabase.co', KEY='sb_publishable_P6bGPJ8115uuBleQJB7LiQ_kkfFssUb';
+const db=supabase.createClient(URL_,KEY), $=id=>document.getElementById(id), app=$('app');
+const AR={'Join game':'انضم للعبة','Game PIN':'رمز اللعبة','Your name':'اسمك','Team (optional)':'الفريق (اختياري)','Trainer login':'دخول المدرب','Email':'البريد','Password':'كلمة المرور','Start':'ابدأ','Next':'التالي','Reveal':'إظهار الإجابة','Pause':'إيقاف مؤقت','Resume':'استئناف','End':'إنهاء','Players':'المشاركون','Answers':'الإجابات','Leaderboard':'المتصدرين','Teams':'الفرق','Waiting for the host':'في انتظار المدرب','Answer sent':'تم إرسال إجابتك','Correct!':'إجابة صحيحة!','Not this time':'ليست هذه المرة','Send':'إرسال','Game over':'انتهت اللعبة','Edit':'تعديل','Copy':'نسخ','New game':'لعبة جديدة','Reports':'التقارير','Add question':'إضافة سؤال','Import CSV':'استيراد CSV','Back':'رجوع','Delete':'حذف','Save':'حفظ','Export CSV':'تصدير CSV','Sound on':'تشغيل الصوت'};
+let lang=localStorage.lang||'en', view=()=>home(), timer, chan;
+const t=s=>lang=='ar'?AR[s]||s:s, L=o=>(lang=='ar'&&o.ar)||o.en||'';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const must=async p=>{const{data,error}=await p;if(error){alert(error.message);throw error}return data};
+const B=(label,fn,cls='')=>`<button class="${cls}" onclick="${fn}">${t(label)}</button>`;
+function setLang(){document.documentElement.dir=lang=='ar'?'rtl':'ltr';$('lang').textContent=lang=='ar'?'English':'العربية'}
+$('lang').onclick=()=>{lang=localStorage.lang=lang=='ar'?'en':'ar';setLang();view()};
+let ac;function beep(f){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.08;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.18)}
+document.addEventListener('click',()=>{ac=ac||new AudioContext()});
+function stop(){clearInterval(timer);if(chan)db.removeChannel(chan);chan=null}
+
+function home(){stop();view=home;const pin=new URLSearchParams(location.search).get('pin')||'';
+app.innerHTML=`<div class="grid"><div class="card"><h2>${t('Join game')}</h2><input class="wide" id="pin" inputmode="numeric" placeholder="${t('Game PIN')}" value="${esc(pin)}"><input class="wide" id="nm" maxlength="30" placeholder="${t('Your name')}"><input class="wide" id="tm" placeholder="${t('Team (optional)')}">${B('Join game','join()','gold wide')}</div>
+<div class="card"><h2>${t('Trainer login')}</h2><input class="wide" id="em" type="email" placeholder="${t('Email')}"><input class="wide" id="pw" type="password" placeholder="${t('Password')}">${B('Trainer login','login()','wide')}</div></div>`}
+async function join(){const p=$('pin').value.trim();const token=await must(db.rpc('join_game',{p_pin:p,p_name:$('nm').value,p_team:$('tm').value}));sessionStorage.me=JSON.stringify({p,token});live(p,token)}
+async function login(){const{data}=await db.auth.getSession();if(!data.session)await must(db.auth.signInWithPassword({email:$('em').value,password:$('pw').value}));dash()}
+
+async function dash(){delete sessionStorage.h;stop();view=dash;const gs=await must(db.from('games').select('*,questions(count)').order('sort'));
+const icons=['🎉','🎧','🏥','🧭','⭐'];
+app.innerHTML=`${B('New game','newGame()','gold')} ${B('Reports','reports()')} <select id="sec">${[10,15,20,30,60].map(s=>`<option ${s==20?'selected':''}>${s}</option>`).join('')}</select> s<div class="grid">${gs.map(g=>`<div class="card"><div class="cover">${icons[g.sort-1]||'🎯'}</div><h3>${esc(L({en:g.title_en,ar:g.title_ar}))}</h3><p>${esc(g.category)} (${esc(g.level)}), ${g.questions[0].count} ❓</p>${B('Start',`host('${g.id}')`,'gold')}${B('Edit',`edit('${g.id}')`)}${B('Copy',`copy('${g.id}')`)}</div>`).join('')}</div>`}
+async function host(id){const pin=await must(db.rpc('start_session',{p_game:id,p_seconds:+$('sec').value}));sessionStorage.h=pin;live(pin)}
+
+// Live screen: host when there is no token, player otherwise
+function live(pin,token){stop();let S,last='',end=0,busy;
+const load=async()=>{if(busy)return;busy=true;const{data}=await db.rpc('game_state',{p_pin:pin,p_token:token||null});busy=false;if(!data)return;
+ S=data;end=Date.now()+(S.left||0)*1000;const sig=JSON.stringify({...S,left:0})+lang;if(sig!=last){if(last&&S.status=='reveal')beep(!token||S.me.answer?.ok?880:220);last=sig;draw()}};
+const ping=()=>chan.send({type:'broadcast',event:'x',payload:{}});
+window.act=async a=>{await must(db.rpc('host_action',{p_pin:pin,p_action:a}));ping();load()};
+window.answer=async(c,txt)=>{await must(db.rpc('submit_answer',{p_token:token,p_choice:c,p_text:txt||null}));ping();load()};
+function draw(){const q=S.q,me=S.me,open=S.status=='question';
+ const list=(a,h)=>a?.length?`<div class="card"><h3>${t(h)}</h3><ol>${a.slice(0,token?5:100).map(x=>`<li>${esc(x.name)} ${x.team?'('+esc(x.team)+')':''}: <b>${x.score}</b></li>`).join('')}</ol></div>`:'';
+ let h='';
+ if(!token){const url=location.origin+location.pathname+'?pin='+pin;
+  h=`<div class="card" style="text-align:center"><h2>${esc(L(S.game))}</h2><div class="pin">${pin}</div>${S.status=='lobby'?`<div id="qr"></div><p><a href="${url}">${url}</a></p>`:`<details><summary>QR</summary><div id="qr"></div></details>`}<p>${t('Players')}: <b>${S.players}</b> | ${t('Answers')}: <b>${S.answered}</b> | ${S.idx}/${S.total}</p></div>`}
+ else h=`<p><b>${esc(me.name)}</b>: ${me.score} (#${me.rank})</p>`;
+ if(S.status=='ended')h+=`<h2>🏆 ${t('Game over')}</h2>`;
+ else if(S.status=='lobby')h+=`<p>${t('Waiting for the host')}</p>`;
+ else{h+=`<div class="card"><p class="q">${esc(L(q))}</p>${q.img?`<img alt="" src="${esc(q.img)}">`:''}<progress id="bar"></progress><h2 id="cd"></h2>`;
+  if(token&&me.answer&&!['reveal'].includes(S.status))h+=`<h3>${t('Answer sent')}</h3>`;
+  else if(q.type=='open'){if(token&&open)h+=`<textarea class="wide" id="tx"></textarea><button class="gold wide" onclick="answer(null,document.getElementById('tx').value)">${t('Send')}</button>`;h+=(S.texts||[]).map(x=>`<p>💬 ${esc(x)}</p>`).join('')}
+  else h+=`<div class="grid">${q.opts.map(o=>`<button class="ans ${q.correct?(o.i==q.correct?'good':'dim'):''}" ${token&&open?`onclick="answer(${o.i})"`:''}>${esc(L(o))}</button>`).join('')}</div>`;
+  if(S.status=='reveal'){if(token&&q.correct)h+=`<h2>${me.answer?.ok?t('Correct!')+' +'+me.answer.points:t('Not this time')}</h2>`;h+=`<p>${esc(L({en:q.why_en,ar:q.why_ar}))}</p>`}
+  h+='</div>'}
+ h+=list(S.teams,'Teams')+list(S.board,'Leaderboard');
+ if(!token)h+=S.status=='ended'?B('Back','dash()'):(S.status=='question'?B('Pause',"act('pause')")+B('Reveal',"act('reveal')",'gold'):S.status=='paused'?B('Resume',"act('resume')",'gold'):B(S.status=='lobby'?'Start':'Next',"act('next')",'gold'))+B('End',"act('end')")+B('Sound on','void 0');
+ app.innerHTML=h;
+ if($('qr'))new QRCode($('qr'),{text:location.origin+location.pathname+'?pin='+pin,width:220,height:220})}
+view=()=>{last='';load()};
+chan=db.channel('s'+pin).on('broadcast',{event:'x'},load).subscribe(ping);
+let n=0;timer=setInterval(()=>{if(++n%12==0)load();if(!S||!['question','paused'].includes(S.status))return;
+ const left=S.status=='paused'?S.left:Math.max(0,(end-Date.now())/1000);
+ if($('cd')){$('cd').textContent=Math.ceil(left);$('bar').max=S.seconds;$('bar').value=left}
+ if(!token&&S.status=='question'&&left<=0){S.status='closing';act('reveal')}},250);
+load()}
+
+// Content management
+const F=['type','q_en','q_ar','opts_en','opts_ar','correct','explain_en','explain_ar','image_url','topic','level'];
+const clean=r=>{const o={};F.forEach(f=>{let v=r[f]??'';if(f.startsWith('opts'))v=Array.isArray(v)?v:v?v.split('|'):[];else if(f=='correct')v=v?+v:null;else if(f=='type')v=v||'mcq';o[f]=v});return o};
+async function newGame(){const n=prompt('English title');if(!n)return;await must(db.from('games').insert({title_en:n,title_ar:prompt('العنوان بالعربية'),category:prompt('Category'),level:prompt('Difficulty','Medium')}));dash()}
+async function copy(id){const g=await must(db.from('games').select('*,questions(*)').eq('id',id).single());
+ const n=await must(db.from('games').insert({title_en:g.title_en+' (copy)',title_ar:g.title_ar,category:g.category,level:g.level}).select().single());
+ if(g.questions.length)await must(db.from('questions').insert(g.questions.map(q=>({...clean(q),game_id:n.id}))));dash()}
+let qs=[],gid;
+async function edit(id){gid=id;view=()=>edit(id);qs=await must(db.from('questions').select('*').eq('game_id',id).order('topic'));
+ app.innerHTML=`${B('Back','dash()')}${B('Add question','form(-1)','gold')}<label> ${t('Import CSV')} <input type="file" accept=".csv" onchange="imp(this.files[0])"></label>${B('Export CSV','expQ()')}<p><small>CSV: ${F.join(', ')}. type = mcq, tf, open. opts: A|B|C. correct = 1,2,3…</small></p>${qs.map((q,i)=>`<div class="card">${esc(q.q_en)}<br>${B('Edit',`form(${i})`)}${B('Delete',`del('${q.id}')`)}</div>`).join('')}`}
+function form(i){const q=qs[i]||{type:'mcq'};app.innerHTML=`<div class="card">${F.map(f=>`<label>${f}<textarea class="wide" rows="1" id="f_${f}">${esc(Array.isArray(q[f])?q[f].join('|'):q[f])}</textarea></label>`).join('')}${B('Save',`save('${q.id||''}')`,'gold')}${B('Back',`edit('${gid}')`)}</div>`}
+async function save(id){const r=clean(Object.fromEntries(F.map(f=>[f,$('f_'+f).value])));r.game_id=gid;await must(id?db.from('questions').update(r).eq('id',id):db.from('questions').insert(r));edit(gid)}
+async function del(id){if(confirm('Delete?')){await must(db.from('questions').delete().eq('id',id));edit(gid)}}
+function imp(file){Papa.parse(file,{header:true,skipEmptyLines:true,complete:async r=>{await must(db.from('questions').insert(r.data.filter(x=>x.q_en).map(x=>({...clean(x),game_id:gid}))));edit(gid)}})}
+function dl(rows,name){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+Papa.unparse(rows,{escapeFormulae:true})],{type:'text/csv'}));a.download=name;a.click()}
+const expQ=()=>dl(qs.map(q=>Object.fromEntries(F.map(f=>[f,Array.isArray(q[f])?q[f].join('|'):q[f]]))),'questions.csv');
+
+// Reports
+async function reports(){view=reports;const ss=await must(db.from('sessions').select('*,games(title_en),players(count)').order('created_at',{ascending:false}));
+ app.innerHTML=B('Back','dash()')+ss.map(s=>`<div class="card">${esc(s.games.title_en)}, ${new Date(s.created_at).toLocaleString()}, ${t('Players')}: ${s.players[0].count} ${B('Export CSV',`report('${s.id}')`)}</div>`).join('')}
+async function report(id){const s=await must(db.from('sessions').select('*').eq('id',id).single());
+ const P=await must(db.from('players').select('*').eq('session_id',id).order('score',{ascending:false}));
+ const A=await must(db.from('answers').select('*,questions(q_en,opts_en)').eq('session_id',id).range(0,9999));
+ const asked=s.idx, pc=(a,b)=>b?Math.round(100*a/b)+'%':'', avg=a=>a.length?(a.reduce((x,y)=>x+y.ms,0)/a.length/1000).toFixed(1):'';
+ const rows=[['Total participants',P.length],['Questions asked',asked],['Participation rate',pc(A.length,P.length*asked)],[],['Rank','Name','Team','Score','Correct','Incorrect','Avg seconds']];
+ P.forEach((p,i)=>{const a=A.filter(x=>x.player_id==p.id);rows.push([i+1,p.name,p.team,p.score,a.filter(x=>x.ok===true).length,a.filter(x=>x.ok===false).length,avg(a)])});
+ const teams={};P.forEach(p=>p.team&&(teams[p.team]=teams[p.team]||[]).push(p.score));
+ rows.push([],['Team','Average score']);Object.entries(teams).forEach(([n,v])=>rows.push([n,Math.round(v.reduce((a,b)=>a+b)/v.length)]));
+ rows.push([],['Question','Responses','Accuracy','Avg seconds']);
+ s.q_ids.slice(0,asked).forEach(q=>{const a=A.filter(x=>x.question_id==q);if(a.length)rows.push([a[0].questions.q_en,a.length,a[0].ok===null?'':pc(a.filter(x=>x.ok).length,a.length),avg(a)])});
+ rows.push([],['Name','Question','Answer','Correct','Points']);
+ A.forEach(a=>rows.push([P.find(p=>p.id==a.player_id)?.name,a.questions.q_en,a.txt||a.questions.opts_en[a.choice-1],a.ok,a.points]));
+ dl(rows,'session-report.csv')}
+
+setLang();
+const saved=JSON.parse(sessionStorage.me||'null'), qp=new URLSearchParams(location.search).get('pin');
+sessionStorage.h?live(sessionStorage.h):saved&&(!qp||qp==saved.p)?live(saved.p,saved.token):home();
+</script></body></html>
